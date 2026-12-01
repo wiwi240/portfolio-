@@ -502,3 +502,11 @@ html.dark .home-converge .home-contact-panel { background: #2a55e8 !important; }
 /* Mockup window: the browser frame is the only frame (no card around it, no top bar), so the screen is the focus */
 .guide-mockup-frame { border: 0 !important; background: none !important; box-shadow: none !important; padding: 0 !important; }
 .guide-mockup-frame::before { display: none !important; }
+
+/* Header "Connexion" button to the client area. On phones it moves into the menu. */
+.signin-link { display: inline-flex; align-items: center; gap: .4rem; min-height: 42px; padding: 0 .85rem; border: var(--nb-border); background: var(--accent-fill); color: var(--on-accent, #fff); box-shadow: 3px 3px 0 var(--nb-line); font-size: .8rem; font-weight: 800; text-decoration: none; transition: transform var(--dur-fast, .15s) ease, box-shadow var(--dur-fast, .15s) ease; }
+.signin-link svg { width: 16px; height: 16px; }
+.signin-link:hover { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--nb-line); }
+.signin-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+@media (max-width: 760px) { .signin-link { display: none; } }
+.signin-link.is-signed-in { background: var(--accent-cyan); color: #000; }

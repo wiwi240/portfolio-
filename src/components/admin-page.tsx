@@ -2,25 +2,10 @@ import { forgetAdmin, rememberAdmin } from '@/lib/admin-hint'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AdminDashboard } from '@/components/admin-dashboard'
 import { api, type RequestItem, type Settings } from '@/components/admin-api'
+import { renderGoogleButton } from '@/lib/google-identity'
 import '../neobrutalism.css'
-import './admin-page.css'
-
-type GoogleId = { initialize: (o: { client_id: string; nonce?: string; callback: (r: { credential: string }) => void }) => void; renderButton: (el: HTMLElement, o: Record<string, string>) => void }
-declare global { interface Window { google?: { accounts: { id: GoogleId } } } }
-
-const GIS = 'https://accounts.google.com/gsi/client'
-
-function loadGoogle() {
-  return new Promise<void>((resolve, reject) => {
-    if (window.google) return resolve()
-    const script = document.createElement('script')
-    script.src = GIS
-    script.async = true
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error('Google indisponible'))
-    document.head.appendChild(script)
-  })
-}
+import { SignInCard } from './signin-card'
+import { PageLoader } from './page-loader'
 
 export function AdminPage() {
   const [state, setState] = useState<'loading' | 'out' | 'in' | 'unconfigured'>('loading')
@@ -67,23 +52,14 @@ export function AdminPage() {
   useEffect(() => {
     if (state !== 'out') return
     let cancelled = false
-    ;(async () => {
-      const { clientId, nonce } = await (await fetch('/api/auth/config')).json()
-      if (!clientId) { setState('unconfigured'); return }
-      await loadGoogle()
-      if (cancelled || !buttonRef.current || !window.google) return
-      window.google.accounts.id.initialize({
-        client_id: clientId,
-        nonce,
-        callback: async ({ credential }) => {
-          const response = await fetch('/api/auth/google', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential, nonce }) })
-          if (!response.ok) { setError('Ce compte Google n’a pas accès à cet espace.'); return }
-          setError('')
-          await loadRequests()
-        },
-      })
-      window.google.accounts.id.renderButton(buttonRef.current, { theme: 'outline', size: 'large', locale: 'fr' })
-    })().catch((e: Error) => setError(e.message))
+    if (!buttonRef.current) return
+    renderGoogleButton(buttonRef.current, {
+      configUrl: '/api/auth/config',
+      loginUrl: '/api/auth/google',
+      onSignedIn: () => { setError(''); void loadRequests() },
+      onRefused: () => setError('Ce compte Google n’a pas accès à cet espace.'),
+      isCancelled: () => cancelled,
+    }).then((configured) => { if (!configured) setState('unconfigured') }).catch((e: Error) => setError(e.message))
     return () => { cancelled = true }
   }, [state, loadRequests])
 
@@ -94,12 +70,10 @@ export function AdminPage() {
   }
 
   if (state !== 'in' || !settings) {
-    return <main className="admin-page">
-      <h1>Espace réservé</h1>
-      {state === 'loading' && <p>Chargement…</p>}
-      {state === 'unconfigured' && <p>Connexion non configurée (GOOGLE_CLIENT_ID, SESSION_SECRET, ADMIN_EMAIL).</p>}
-      {state === 'out' && <><p>Connexion réservée au propriétaire du site.</p><div ref={buttonRef} />{error && <p role="alert">{error}</p>}</>}
-    </main>
+    if (state === 'loading') return <PageLoader fullScreen />
+    return <SignInCard eyebrow="Espace réservé" title="Administration" buttonRef={state === 'out' ? buttonRef : undefined} error={error}>
+      <p>{state === 'unconfigured' ? 'Connexion non configurée (GOOGLE_CLIENT_ID, SESSION_SECRET, ADMIN_EMAIL).' : 'Connexion réservée au propriétaire du site.'}</p>
+    </SignInCard>
   }
 
   return <AdminDashboard

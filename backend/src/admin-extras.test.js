@@ -57,10 +57,21 @@ test('zonedToUtc handles winter and summer time in Paris', () => {
 test('generateSlots respects notice, blocked days, weekends and booked slots', () => {
   const availability = { duration: 60, noticeHours: 24, horizonDays: 7, days: { 1: { start: '09:00', end: '11:00' } }, blocked: ['2026-11-23'] }
   const now = Date.UTC(2026, 10, 13, 10, 0) // Friday
-  const slots = generateSlots(availability, new Set(), now)
+  const slots = generateSlots(availability, [], now)
   assert.deepEqual(slots, ['2026-11-16T08:00:00.000Z', '2026-11-16T09:00:00.000Z'])
-  assert.deepEqual(generateSlots(availability, new Set(['2026-11-16T08:00:00.000Z']), now), ['2026-11-16T09:00:00.000Z'])
-  assert.deepEqual(generateSlots({ ...availability, noticeHours: 100 }, new Set(), now), [])
+  const booked = [{ start: Date.parse('2026-11-16T08:00:00.000Z'), end: Date.parse('2026-11-16T09:00:00.000Z') }]
+  assert.deepEqual(generateSlots(availability, booked, now), ['2026-11-16T09:00:00.000Z'])
+  assert.deepEqual(generateSlots({ ...availability, noticeHours: 100 }, [], now), [])
+})
+
+test('generateSlots keeps a buffer around appointments, honours partial blocks and the duration of each type', () => {
+  const availability = { duration: 30, noticeHours: 0, horizonDays: 3, days: { 1: { start: '09:00', end: '11:00' } }, blocked: [], buffer: 0, blockedRanges: [] }
+  const now = Date.UTC(2026, 10, 15, 12, 0) // Sunday; Monday 16 Nov, Paris = UTC+1
+  const busy = [{ start: Date.parse('2026-11-16T08:30:00.000Z'), end: Date.parse('2026-11-16T09:00:00.000Z') }] // 9:30-10:00 Paris
+  assert.deepEqual(generateSlots(availability, busy, now).map((s) => s.slice(11, 16)), ['08:00', '09:00', '09:30'])
+  assert.deepEqual(generateSlots({ ...availability, buffer: 15 }, busy, now).map((s) => s.slice(11, 16)), ['09:30'])
+  assert.deepEqual(generateSlots({ ...availability, blockedRanges: [{ date: '2026-11-16', start: '10:00', end: '11:00' }] }, [], now).map((s) => s.slice(11, 16)), ['08:00', '08:30'])
+  assert.deepEqual(generateSlots(availability, [], now, 60).map((s) => s.slice(11, 16)), ['08:00', '09:00'])
 })
 
 test('availability and settings validation', () => {
@@ -72,6 +83,45 @@ test('availability and settings validation', () => {
   assert.ok(sanitizeSettings(DEFAULT_SETTINGS))
   assert.equal(sanitizeSettings({ ...DEFAULT_SETTINGS, signature: '   ' }), null)
   assert.equal(sanitizeSettings({ ...DEFAULT_SETTINGS, followUpDays: 0 }), null)
+})
+
+test('settings saved before appointment types existed still load, with defaults for the new fields', () => {
+  const legacy = { duration: 45, noticeHours: 24, horizonDays: 30, days: { 1: { start: '09:00', end: '17:00' } }, blocked: [] }
+  const clean = sanitizeAvailability(legacy)
+  assert.deepEqual([clean.buffer, clean.autoConfirm, clean.meetingUrl, clean.blockedRanges], [0, false, '', []])
+  assert.deepEqual(clean.types, [{ id: 'decouverte', label: 'Échange découverte', duration: 45 }])
+  const base = DEFAULT_SETTINGS.availability
+  assert.equal(sanitizeAvailability({ ...base, types: [] }), null)
+  assert.equal(sanitizeAvailability({ ...base, types: [{ id: 'A B', label: 'x', duration: 30 }] }), null)
+  assert.equal(sanitizeAvailability({ ...base, types: [{ id: 'a', label: 'x', duration: 30 }, { id: 'a', label: 'y', duration: 60 }] }), null)
+  assert.equal(sanitizeAvailability({ ...base, buffer: 7 }), null)
+  assert.equal(sanitizeAvailability({ ...base, meetingUrl: 'http://meet.example' }), null)
+  assert.equal(sanitizeAvailability({ ...base, blockedRanges: [{ date: '2026-12-01', start: '14:00', end: '12:00' }] }), null)
+  const custom = sanitizeAvailability({ ...base, types: [{ id: 'point', label: 'Point projet', duration: 60 }], meetingUrl: 'https://meet.example/abc', autoConfirm: true })
+  assert.deepEqual([custom.duration, custom.autoConfirm, custom.meetingUrl], [60, true, 'https://meet.example/abc'])
+})
+
+test('buildIcs escapes text, folds long lines and marks cancellations', () => {
+  const { buildIcs } = require('./calendar')
+  const ics = buildIcs({ uid: 'appointment-1@x', start: '2026-12-01T09:00:00.000Z', end: '2026-12-01T09:30:00.000Z', summary: 'Échange; découverte, test', description: 'Ligne 1\n' + 'é'.repeat(80), sequence: 2, now: Date.UTC(2026, 10, 30) })
+  assert.match(ics, /^BEGIN:VCALENDAR\r\n/)
+  assert.match(ics, /DTSTART:20261201T090000Z/)
+  assert.match(ics, /SUMMARY:Échange\\; découverte\\, test/)
+  assert.match(ics, /SEQUENCE:2/)
+  assert.ok(ics.split('\r\n').every((line) => Buffer.byteLength(line) <= 75))
+  assert.match(buildIcs({ uid: 'u', start: 0, end: 1, summary: 's', method: 'CANCEL' }), /METHOD:CANCEL[^]*STATUS:CANCELLED/)
+})
+
+test('readDocument accepts known formats only when the content matches the extension', () => {
+  const { readDocument, cleanFilename } = require('./client-area')
+  const pdf = Buffer.from('%PDF-1.7 test').toString('base64')
+  assert.equal(readDocument('devis.pdf', pdf).mime, 'application/pdf')
+  assert.match(readDocument('devis.exe', pdf).error, /Format/)
+  assert.match(readDocument('image.png', pdf).error, /ne correspond pas/)
+  assert.match(readDocument('devis.pdf', 'pas du base64 !').error, /invalide/)
+  assert.match(readDocument('devis.pdf', Buffer.alloc(3 * 1024 * 1024 + 1, 37).toString('base64')).error, /trop lourd/)
+  assert.equal(cleanFilename('../../etc/passwd'), '_.._etc_passwd')
+  assert.equal(cleanFilename('a"b<c>.pdf'), 'a_b_c_.pdf')
 })
 
 test('buildStats: funnel, revenue, win rate and decline reasons', () => {
@@ -111,4 +161,17 @@ test('createSharedLimiter counts in the database so instances share it, and fall
   const c = createSharedLimiter('t', 1, 1000)
   assert.equal(await c(broken, 'ip'), true)
   assert.equal(await c(broken, 'ip'), false)
+})
+
+test('pricing: the daily rate is spread over the working day and rounded to the euro', () => {
+  const { priceCents, DEFAULT_PRICING } = require('./calendar')
+  assert.deepEqual(DEFAULT_PRICING, { dailyRate: 380, hoursPerDay: 7, firstFree: true })
+  assert.equal(priceCents(DEFAULT_PRICING, 30), 2700)
+  assert.equal(priceCents(DEFAULT_PRICING, 60), 5400)
+  assert.equal(priceCents({ dailyRate: 400, hoursPerDay: 8, firstFree: false }, 30), 2500)
+  const base = DEFAULT_SETTINGS.availability
+  assert.deepEqual(sanitizeAvailability({ ...base, pricing: undefined }).pricing, DEFAULT_PRICING)
+  assert.equal(sanitizeAvailability({ ...base, pricing: { dailyRate: -1, hoursPerDay: 7, firstFree: true } }), null)
+  assert.equal(sanitizeAvailability({ ...base, pricing: { dailyRate: 380, hoursPerDay: 0, firstFree: true } }), null)
+  assert.equal(sanitizeAvailability({ ...base, pricing: { dailyRate: 380, hoursPerDay: 7, firstFree: 'oui' } }), null)
 })

@@ -1,0 +1,24 @@
+/* Message thread and document list shared by the client area and the admin (same neobrutalist tokens as the admin shell). */
+.cs-thread { display: grid; gap: 16px; }
+.cs-messages { display: grid; gap: 12px; max-height: 60vh; margin: 0; padding: 4px 8px 4px 4px; overflow-y: auto; list-style: none; }
+.cs-message { display: grid; gap: 4px; max-width: min(560px, 85%); padding: 10px 14px; border: 3px solid #000; box-shadow: 4px 4px 0 #000; background: var(--surface); color: var(--fg); }
+.cs-message.is-mine { justify-self: end; background: var(--accent-cyan); color: #000; }
+.cs-message p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cs-author { font-size: .74rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+.cs-message time { justify-self: end; font-size: .74rem; opacity: .75; }
+.cs-end { height: 0; }
+.cs-compose textarea { min-height: 84px; }
+.nbd-row-text .cs-filename, .cs-filename { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.cs-filename svg { width: 18px; height: 18px; flex-shrink: 0; }
+.cs-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.cs-upload input[type='file'] { max-width: 100%; font: inherit; }
+.cs-steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.cs-steps li { padding: 3px 9px; border: 2px solid #000; background: var(--surface); font-size: .78rem; font-weight: 700; }
+.cs-steps li.is-current { background: #7ee8a5; color: #000; }
+.cs-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.cs-card-head h3 { margin: 0; }
+.cs-signin { display: grid; gap: 16px; }
+.cs-signin p { margin: 0; }
+.booking-appointment + .booking-appointment { margin-top: 20px; padding-top: 20px; border-top: 3px dashed #000; }
+.booking-move { margin-top: 12px; }
+.cs-upload label:focus-within { outline: 3px solid var(--focus); outline-offset: 3px; }

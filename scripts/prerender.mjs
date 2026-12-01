@@ -1,6 +1,6 @@
 // Post-build step: writes one HTML file per public page, with its own <head> (title, canonical, hreflang, Open Graph,
 // JSON-LD) and its content already rendered, so crawlers and link previews never depend on JavaScript.
-// Also writes app.html (empty shell for /admin, /rendez-vous and old configurator links) and sitemap.xml.
+// Also writes app.html (empty shell for /admin, /rendez-vous, /rendez-vous/gerer, /espace-client and old configurator links) and sitemap.xml.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'

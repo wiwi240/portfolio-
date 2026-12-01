@@ -53,15 +53,40 @@ export type RequestPatch = Partial<{
   archived: boolean
 }>
 
+export type AppointmentType = { id: string; label: string; duration: number }
+export type BlockedRange = { date: string; start: string; end: string }
 export type Availability = {
   duration: number
   noticeHours: number
   horizonDays: number
   days: Record<string, { start: string; end: string }>
   blocked: string[]
+  buffer: number
+  types: AppointmentType[]
+  blockedRanges: BlockedRange[]
+  autoConfirm: boolean
+  meetingUrl: string
+  pricing: Pricing
 }
+export type Pricing = { dailyRate: number; hoursPerDay: number; firstFree: boolean }
 export type Settings = { signature: string; followUpDays: number; availability: Availability }
-export type Appointment = { id: number | string; name: string; email: string; topic: string; starts_at: string; status: 'pending' | 'confirmed' | 'cancelled'; created_at: string }
+export type Appointment = {
+  id: number
+  name: string
+  email: string
+  topic: string
+  type: string
+  starts_at: string
+  ends_at: string
+  status: 'pending' | 'confirmed' | 'cancelled'
+  request_id: number | null
+  meeting_url: string
+  price_cents: number
+  offered: boolean
+  reminder_sent_at: string | null
+  created_at: string
+}
+export type Thread = { email: string; last_at: string; unread: number; last_body: string; last_author: 'client' | 'owner' }
 
 export const STATUSES: { id: RequestStatus; label: string }[] = [
   { id: 'new', label: 'Nouvelle' },

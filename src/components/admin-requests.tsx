@@ -5,6 +5,7 @@ import {
   AUDIENCES, DECLINE_REASONS, SIZES, STATUSES, api, audienceLabel, dateFr, dayFr, euros, isProject, patchRequest, reminder, statusLabel,
   type Audience, type RequestItem, type RequestPatch, type RequestStatus, type Settings, type Size,
 } from './admin-api'
+import { ClientPanel } from './admin-client-panel'
 
 export type RequestsContext = {
   items: RequestItem[]
@@ -13,6 +14,8 @@ export type RequestsContext = {
   onOpen: (id: RequestItem['id']) => void
   onChange: (item: RequestItem) => void
   onDelete: (id: RequestItem['id']) => void
+  onClientRead?: () => void
+  onClientErased?: () => void
 }
 
 export function Header({ eyebrow, title, lead }: { eyebrow: string; title: string; lead?: string }) {
@@ -270,6 +273,9 @@ export function RequestDetail({ item, ctx, onBack }: { item: RequestItem; ctx: R
             <button type="button" className="nbd-btn nbd-btn-light" onClick={() => copy('proposal', proposal)}><Copy aria-hidden="true" />{copied === 'proposal' ? 'Copié' : 'Copier'}</button>
           </div>
         </section>}
+
+        <h2 className="nbd-h2 nbd-section-gap">Espace client</h2>
+        <ClientPanel email={item.email.toLowerCase()} requestId={typeof item.id === 'number' ? item.id : undefined} onRead={ctx.onClientRead} onErased={() => { onBack(); ctx.onClientErased?.() }} />
       </div>
 
       <div className="nbd-stack">

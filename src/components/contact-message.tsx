@@ -7,13 +7,13 @@ import './contact-message.css'
 
 const text = {
   fr: {
-    eyebrow: 'Message rapide', title: 'Une question, une opportunité ?', lead: 'Pour un recrutement, une mission ou une simple question. Pour un projet à chiffrer, le guide « Décrire mon projet » est plus complet.',
+    eyebrow: 'Message rapide', title: 'Une question, une opportunité ?', lead: 'Pour un recrutement, une mission ou une simple question. Pour un projet à chiffrer, le guide de projet est plus complet.',
     name: 'Nom', email: 'Email', company: 'Entreprise (facultatif)', phone: 'Téléphone (facultatif)', message: 'Message', who: 'Vous êtes', recruiter: 'Recruteur', client: 'Client', other: 'Autre',
     send: 'Envoyer', sending: 'Envoi…', sent: 'Message envoyé. Je vous réponds rapidement.', error: 'Envoi impossible pour le moment.', privacy: 'Ces informations servent uniquement à vous répondre.',
     booking: 'Prendre rendez-vous', bookingText: 'Préférez-vous échanger de vive voix ? Réservez un créneau.',
   },
   en: {
-    eyebrow: 'Quick message', title: 'A question, an opportunity?', lead: 'For recruitment, a mission or a simple question. For a project to quote, the “Describe my project” guide is more complete.',
+    eyebrow: 'Quick message', title: 'A question, an opportunity?', lead: 'For recruitment, a mission or a simple question. For a project to quote, the project guide is more complete.',
     name: 'Name', email: 'Email', company: 'Company (optional)', phone: 'Phone (optional)', message: 'Message', who: 'You are', recruiter: 'Recruiter', client: 'Client', other: 'Other',
     send: 'Send', sending: 'Sending…', sent: 'Message sent. I will reply shortly.', error: 'Could not send right now.', privacy: 'This information is only used to reply to you.',
     booking: 'Book a call', bookingText: 'Prefer to talk? Book a time slot.',

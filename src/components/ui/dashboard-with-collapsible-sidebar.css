@@ -193,3 +193,22 @@
 @media (max-width: 640px) { .nbd-push { margin-left: 0; } .nbd-bars li { grid-template-columns: 1fr 2.5rem; } .nbd-bar-label { grid-column: 1 / -1; } .nbd-bar-track { grid-column: 1; } }
 .nbd-row-text .nbd-tag { overflow: visible; white-space: nowrap; }
 .nbd-actions .nbd-btn-light { margin-bottom: 0; }
+/* Appointments: inline tools under each row (linked request, video link, move). */
+.nbd-appt-row { align-items: flex-start; }
+.nbd-appt-tools { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.nbd-appt-tools .nbd-select, .nbd-appt-meet { flex: 1 1 220px; margin: 0; }
+.nbd-grow { flex: 1; }
+.nbd-blocked input[type='time'] { width: auto; }
+.nbd-status-inprogress { background: #ffb86b; }
+.nbd-status-delivered { background: #7ee8a5; }
+.nbd-status-maintenance { background: #b9f3ff; }
+.nbd-field .nbd-blocked input { width: auto; box-shadow: none; }
+.nbd-actions .nbd-inline { margin: 0; }
+.nbd-appt-row .nbd-row-text > strong::first-letter { text-transform: uppercase; }
+/* Appointment price */
+.nbd-appt-side { display: grid; justify-items: end; gap: 8px; flex-shrink: 0; }
+.nbd-price { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; }
+.nbd-price input { width: 5.5rem; padding: 6px 8px; background: var(--surface); color: var(--fg); border: 3px solid #000; border-radius: 0; font: inherit; font-weight: 800; text-align: right; }
+.nbd-price input:focus { outline: none; background: var(--tint); box-shadow: 3px 3px 0 var(--accent-fill); }
+.nbd-tag-offer { background: #7ee8a5 !important; color: #000 !important; }
+.nbd-price-preview { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; padding: 0; list-style: none; }

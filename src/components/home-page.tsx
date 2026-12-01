@@ -116,7 +116,7 @@ export function HomePage({ language }: { language: Language }) {
     <ScrollStack>
       <StackScene id="accueil" tone="clear" labelledBy="home-title">
         <div className="stack-scene-inner home-hero">
-          <div className="home-hero-copy"><Eyebrow>{t.heroRole}</Eyebrow><h1 id="home-title"><span className="sr-only">{t.heroHeading}</span><span aria-hidden="true">Code. Design.</span><em aria-hidden="true">Build.</em></h1><p className="home-hero-lead">{t.lead}</p><div className="home-actions"><a className="button button-primary" href="#votre-projet" onClick={(event) => { event.preventDefault(); scrollToScene('votre-projet', { panel: 0, focusId: 'project-entry-title' }) }}>{t.contact}<ArrowRight /></a><a className="button button-outline" href={p.projects}>{t.projects}</a></div></div>
+          <div className="home-hero-copy"><Eyebrow>{t.heroRole}</Eyebrow><h1 id="home-title"><span className="sr-only">{t.heroHeading}</span><span aria-hidden="true">Code. Design.</span><em aria-hidden="true">Build.</em></h1><p className="home-hero-lead">{t.lead}</p><div className="home-actions"><a className="button button-primary" href={p.contact}>{t.contact}<ArrowRight /></a><a className="button button-outline" href={p.projects}>{t.projects}</a></div></div>
         </div>
       </StackScene>
       <HorizontalScene id="votre-projet" label={t.projectLabel} unlocked={unlocked} panels={[
@@ -141,7 +141,7 @@ export function HomePage({ language }: { language: Language }) {
       </StackScene>
       <StackScene id="methode" tone="surface" className="home-converge">
         <section className="stack-scene-inner home-section home-method" aria-labelledby="method-title"><div className="home-section-heading home-section-heading--centered"><Eyebrow>{t.methodLabel}</Eyebrow><h2 id="method-title">{t.methodTitle}</h2><p>{t.methodIntro}</p></div><HomeJourney language={language} /></section>
-        <section className="stack-scene-inner home-section home-contact-panel" aria-labelledby="contact-title"><Eyebrow>{t.contactLabel}</Eyebrow><h2 id="contact-title">{t.contactTitle}</h2><p>{t.contactLead}</p><div className="home-contact-actions"><a className="button button-primary" href="#votre-projet">{t.projectContact}<ArrowUpRight aria-hidden="true" /></a><a className="button button-outline home-contact-mail" href={'mailto:' + contactEmail}><Mail aria-hidden="true" />{contactEmail}</a></div></section>
+        <section className="stack-scene-inner home-section home-contact-panel" aria-labelledby="contact-title"><Eyebrow>{t.contactLabel}</Eyebrow><h2 id="contact-title">{t.contactTitle}</h2><p>{t.contactLead}</p><div className="home-contact-actions"><a className="button button-primary" href={p.contact}>{t.projectContact}<ArrowUpRight aria-hidden="true" /></a><a className="button button-outline home-contact-mail" href={'mailto:' + contactEmail}><Mail aria-hidden="true" />{contactEmail}</a></div></section>
       </StackScene>
     </ScrollStack>
   </div>
