@@ -1122,3 +1122,180 @@ test('a filled honeypot gets a fake success and nothing is stored, sent or booke
     assert.equal((await requestJson(backend.baseUrl, '/api/admin/appointments', auth)).body.items.some((item) => item.email === 'bot@example.com'), false)
   } finally { clearAdminEnv() }
 })
+
+async function clientSession(backend, email) {
+  const { body } = await requestJson(backend.baseUrl, '/api/client/auth/config')
+  const login = await requestJson(backend.baseUrl, '/api/client/auth/google', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: `${email}|${body.nonce}`, nonce: body.nonce }) })
+  assert.equal(login.response.status, 200)
+  const cookie = login.response.headers.get('Set-Cookie').split(';')[0]
+  return { auth: { headers: { cookie } }, json: { cookie, 'content-type': 'application/json' } }
+}
+
+test('client sessions only see their own data and never open the admin area', async () => {
+  const backend = await startTestServer()
+  const admin = await adminSession(backend)
+  const { baseUrl } = backend
+  try {
+    assert.equal((await requestJson(baseUrl, '/api/client/overview')).response.status, 401)
+    await requestJson(baseUrl, '/api/contact', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Claire Client', email: 'claire@example.com', message: 'Bonjour, un site vitrine svp.' }) })
+    const claire = await clientSession(backend, 'Claire@Example.com')
+    const other = await clientSession(backend, 'intrus@example.com')
+
+    // Cookies are not interchangeable between the two areas.
+    assert.equal((await requestJson(baseUrl, '/api/admin/requests', claire.auth)).response.status, 401)
+    assert.equal((await requestJson(baseUrl, '/api/admin/requests', { headers: { cookie: claire.auth.headers.cookie.replace('wm_client', 'wm_admin') } })).response.status, 401)
+    assert.equal((await requestJson(baseUrl, '/api/client/overview', { headers: { cookie: admin.auth.headers.cookie.replace('wm_admin', 'wm_client') } })).response.status, 401)
+
+    const overview = await requestJson(baseUrl, '/api/client/overview', claire.auth)
+    assert.equal(overview.body.email, 'claire@example.com')
+    assert.equal(overview.body.known, true)
+    assert.equal(overview.body.requests.length, 1)
+    assert.equal(overview.body.requests[0].statusLabel, 'Reçue')
+    assert.equal('notes' in overview.body.requests[0] || 'amount' in overview.body.requests[0], false)
+    assert.equal((await requestJson(baseUrl, '/api/client/overview', other.auth)).body.known, false)
+
+    // Messages: a stranger cannot write, a client can, the owner answers.
+    assert.equal((await requestJson(baseUrl, '/api/client/messages', { method: 'POST', headers: other.json, body: JSON.stringify({ body: 'Coucou' }) })).response.status, 403)
+    assert.equal((await requestJson(baseUrl, '/api/client/messages', { method: 'POST', headers: claire.json, body: JSON.stringify({ body: '' }) })).response.status, 400)
+    assert.equal((await requestJson(baseUrl, '/api/client/messages', { method: 'POST', headers: claire.json, body: JSON.stringify({ body: 'Où en est mon site ?' }) })).response.status, 201)
+    const threads = await requestJson(baseUrl, '/api/admin/threads', admin.auth)
+    assert.deepEqual(threads.body.items.map((t) => [t.email, t.unread]), [['claire@example.com', 1]])
+    const thread = await requestJson(baseUrl, '/api/admin/client?email=claire@example.com', admin.auth)
+    assert.equal(thread.body.messages.length, 1)
+    assert.equal((await requestJson(baseUrl, '/api/admin/threads', admin.auth)).body.items[0].unread, 0)
+    assert.equal((await requestJson(baseUrl, '/api/admin/messages', { method: 'POST', headers: admin.json, body: JSON.stringify({ email: 'claire@example.com', body: 'La maquette arrive.' }) })).response.status, 201)
+
+    // Documents: uploaded by the owner, downloadable by that client only.
+    const upload = await requestJson(baseUrl, '/api/admin/documents', { method: 'POST', headers: admin.json, body: JSON.stringify({ email: 'claire@example.com', filename: 'devis.pdf', data: Buffer.from('%PDF-1.7 devis').toString('base64') }) })
+    assert.equal(upload.response.status, 201)
+    const docId = upload.body.item.id
+    assert.equal((await requestJson(baseUrl, '/api/admin/documents', { method: 'POST', headers: admin.json, body: JSON.stringify({ email: 'claire@example.com', filename: 'virus.exe', data: 'AAAA' }) })).response.status, 400)
+    const download = await requestJson(baseUrl, `/api/client/documents/${docId}`, claire.auth)
+    assert.equal(download.response.status, 200)
+    assert.match(download.response.headers.get('Content-Disposition'), /attachment; filename="devis.pdf"/)
+    assert.equal((await requestJson(baseUrl, `/api/client/documents/${docId}`, other.auth)).response.status, 404)
+    const after = await requestJson(baseUrl, '/api/client/overview', claire.auth)
+    assert.deepEqual([after.body.documents.length, after.body.messages.length], [1, 2])
+
+    // Erasure removes everything tied to the address.
+    const erased = await requestJson(baseUrl, '/api/admin/client?email=claire@example.com', { method: 'DELETE', headers: admin.auth.headers })
+    assert.deepEqual([erased.body.requests, erased.body.documents, erased.body.messages], [1, 1, 2])
+    assert.equal((await requestJson(baseUrl, '/api/client/overview', claire.auth)).body.known, false)
+  } finally { clearAdminEnv() }
+})
+
+test('a booking can be managed from the emailed link or the client area, and the owner can plan around it', async () => {
+  const backend = await startTestServer()
+  const admin = await adminSession(backend)
+  const { baseUrl } = backend
+  const post = (path, body, headers = { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.50' }) => requestJson(baseUrl, path, { method: 'POST', headers, body: JSON.stringify(body) })
+  try {
+    const { body: free } = await requestJson(baseUrl, '/api/slots')
+    assert.equal(free.types[0].id, 'decouverte')
+    const [first, second, third] = free.slots.slice(-3)
+    const booked = await post('/api/appointments', { name: 'Hugo Martin', email: 'hugo@example.com', startsAt: first, type: 'decouverte' })
+    assert.equal(booked.response.status, 201)
+    assert.equal(booked.body.item.status, 'pending')
+    assert.equal((await post('/api/appointments', { name: 'Hugo Martin', email: 'hugo@example.com', startsAt: second, type: 'inconnu' })).response.status, 400)
+
+    const { tokenFor, listAppointments } = require('./appointments')
+    const row = (await listAppointments(null, { email: 'hugo@example.com' }))[0]
+    const token = tokenFor(row)
+    assert.equal((await post('/api/appointments/manage', { token: `${row.id}.forged`, action: 'view' })).response.status, 404)
+    const view = await post('/api/appointments/manage', { token, action: 'view' })
+    assert.equal(view.body.item.canChange, true)
+    assert.equal('email' in view.body.item, false)
+    assert.ok(view.body.slots.includes(second))
+    const moved = await post('/api/appointments/manage', { token, action: 'reschedule', startsAt: second })
+    assert.equal(moved.body.item.starts_at, second)
+    assert.equal((await requestJson(baseUrl, '/api/slots')).body.slots.includes(first), true)
+
+    // The owner books a call by phone; overlapping times are refused.
+    const ownerBooking = await post('/api/admin/appointments', { name: 'Inès Durand', email: 'ines@example.com', type: 'decouverte', startsAt: third, notify: false }, admin.json)
+    assert.equal(ownerBooking.response.status, 201)
+    assert.equal(ownerBooking.body.item.status, 'confirmed')
+    assert.equal((await post('/api/admin/appointments', { name: 'Autre', email: 'autre@example.com', type: 'decouverte', startsAt: new Date(Date.parse(third) + 10 * 60000).toISOString() }, admin.json)).response.status, 409)
+    const patch = (id, body) => requestJson(baseUrl, `/api/admin/appointments/${id}`, { method: 'PATCH', headers: admin.json, body: JSON.stringify(body) })
+    assert.equal((await patch(ownerBooking.body.item.id, { startsAt: second })).response.status, 409)
+    assert.equal((await patch(ownerBooking.body.item.id, { meetingUrl: 'http://pas-https' })).response.status, 400)
+    assert.equal((await patch(ownerBooking.body.item.id, { meetingUrl: 'https://meet.example/abc' })).body.item.meeting_url, 'https://meet.example/abc')
+
+    // The signed-in client sees and cancels their own appointment, not someone else's.
+    const hugo = await clientSession(backend, 'hugo@example.com')
+    const overview = await requestJson(baseUrl, '/api/client/overview', hugo.auth)
+    assert.equal(overview.body.appointments.length, 1)
+    assert.equal((await post(`/api/client/appointments/${ownerBooking.body.item.id}`, { action: 'cancel' }, hugo.json)).response.status, 404)
+    const ics = await requestJson(baseUrl, `/api/client/appointments/${row.id}/ics`, hugo.auth)
+    assert.match(ics.response.text, /BEGIN:VEVENT/)
+    const cancelled = await post(`/api/client/appointments/${row.id}`, { action: 'cancel' }, hugo.json)
+    assert.equal(cancelled.body.item.status, 'cancelled')
+    assert.equal((await post('/api/appointments/manage', { token, action: 'cancel' })).response.status, 409)
+
+    assert.equal((await requestJson(baseUrl, `/api/admin/appointments/${ownerBooking.body.item.id}`, { method: 'DELETE', headers: admin.auth.headers })).response.status, 204)
+  } finally { clearAdminEnv() }
+})
+
+test('clients get emails with an invitation, and the daily cron sends reminders once', async () => {
+  const backend = await startTestServer()
+  const admin = await adminSession(backend)
+  const { baseUrl } = backend
+  const sent = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (_url, init) => { sent.push(JSON.parse(init.body)); return { ok: true, status: 200 } }
+  Object.assign(process.env, { RESEND_API_KEY: 'key', CONTACT_NOTIFY_TO: 'moi@example.com', CONTACT_NOTIFY_FROM: 'William <contact@example.com>', CRON_SECRET: 'cron-secret', SITE_URL: 'https://site.example' })
+  try {
+    const startsAt = new Date(Date.now() + 26 * 3600 * 1000)
+    startsAt.setUTCMinutes(0, 0, 0)
+    const created = await requestJson(baseUrl, '/api/admin/appointments', { method: 'POST', headers: admin.json, body: JSON.stringify({ name: 'Léa Petit', email: 'lea@example.com', type: 'decouverte', startsAt: startsAt.toISOString() }) })
+    assert.equal(created.response.status, 201)
+    const confirmation = sent.find((m) => m.to[0] === 'lea@example.com')
+    assert.equal(confirmation.subject, 'Votre rendez-vous est confirmé')
+    assert.equal(confirmation.reply_to, 'moi@example.com')
+    assert.match(confirmation.text, /https:\/\/site\.example\/rendez-vous\/gerer#\d+\./)
+    assert.equal(confirmation.attachments[0].content_type, 'text/calendar; charset=utf-8')
+
+    assert.equal((await requestJson(baseUrl, '/api/cron/reminders')).response.status, 401)
+    assert.equal((await requestJson(baseUrl, '/api/cron/reminders', { headers: { authorization: 'Bearer nope' } })).response.status, 401)
+    const cron = (await requestJson(baseUrl, '/api/cron/reminders', { headers: { authorization: 'Bearer cron-secret' } })).body
+    assert.ok(cron.sent >= 1)
+    assert.ok(sent.some((m) => m.to[0] === 'lea@example.com' && /Rappel/.test(m.subject)))
+    const again = (await requestJson(baseUrl, '/api/cron/reminders', { headers: { authorization: 'Bearer cron-secret' } })).body
+    assert.equal(again.due, 0)
+    await requestJson(baseUrl, `/api/admin/appointments/${created.body.item.id}`, { method: 'DELETE', headers: admin.auth.headers })
+  } finally {
+    globalThis.fetch = realFetch
+    for (const key of ['RESEND_API_KEY', 'CONTACT_NOTIFY_TO', 'CONTACT_NOTIFY_FROM', 'CRON_SECRET', 'SITE_URL']) delete process.env[key]
+    clearAdminEnv()
+  }
+})
+
+test('the first appointment of an address is free, the next ones follow the daily rate', async () => {
+  const backend = await startTestServer()
+  const admin = await adminSession(backend)
+  const { baseUrl } = backend
+  const post = (body, headers = { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.77' }) => requestJson(baseUrl, '/api/appointments', { method: 'POST', headers, body: JSON.stringify(body) })
+  try {
+    const { body: free } = await requestJson(baseUrl, '/api/slots')
+    assert.equal('pricing' in free, false) // prices stay internal for now
+    const [a, b, c] = free.slots.slice(-12, -9)
+    const priceOf = async (id) => (await requestJson(baseUrl, '/api/admin/appointments', admin.auth)).body.items.find((row) => row.id === id)
+    const first = await post({ name: 'Nora Prix', email: 'nora@example.com', startsAt: a })
+    assert.equal('priceCents' in first.body.item, false)
+    assert.deepEqual([(await priceOf(first.body.item.id)).price_cents, (await priceOf(first.body.item.id)).offered], [0, true])
+    const second = await post({ name: 'Nora Prix', email: 'nora@example.com', startsAt: b })
+    assert.deepEqual([(await priceOf(second.body.item.id)).price_cents, (await priceOf(second.body.item.id)).offered], [2700, false])
+
+    // Cancelling the free one makes the next booking free again.
+    const patch = (id, body) => requestJson(baseUrl, `/api/admin/appointments/${id}`, { method: 'PATCH', headers: admin.json, body: JSON.stringify(body) })
+    await patch(first.body.item.id, { status: 'cancelled', notify: false })
+    await patch(second.body.item.id, { status: 'cancelled', notify: false })
+    const third = await post({ name: 'Nora Prix', email: 'nora@example.com', startsAt: c })
+    assert.equal((await priceOf(third.body.item.id)).offered, true)
+
+    // The owner can set a price by hand.
+    const fixed = await patch(third.body.item.id, { priceCents: 1500 })
+    assert.deepEqual([fixed.body.item.price_cents, fixed.body.item.offered], [1500, false])
+    assert.equal((await patch(third.body.item.id, { priceCents: -5 })).response.status, 400)
+    for (const id of [first.body.item.id, second.body.item.id, third.body.item.id]) await requestJson(baseUrl, `/api/admin/appointments/${id}`, { method: 'DELETE', headers: admin.auth.headers })
+  } finally { clearAdminEnv() }
+})

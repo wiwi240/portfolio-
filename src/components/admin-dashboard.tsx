@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { CalendarDays, ChartColumn, Columns3, ExternalLink, Inbox, LogOut, MessageSquare, Settings as SettingsIcon, Users } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { CalendarDays, ChartColumn, Columns3, ExternalLink, Inbox, LogOut, MessageSquare, MessagesSquare, Settings as SettingsIcon, Users } from 'lucide-react'
 import { DashboardWithCollapsibleSidebar } from '@/components/ui/dashboard-with-collapsible-sidebar'
 import { Appointments } from './admin-appointments'
 import { Contacts } from './admin-contacts'
@@ -7,9 +7,10 @@ import { Pipeline } from './admin-pipeline'
 import { RequestDetail, RequestsList, type RequestsContext } from './admin-requests'
 import { SettingsPage } from './admin-settings'
 import { StatsPage } from './admin-stats'
-import { isProject, type RequestItem, type Settings } from './admin-api'
+import { Threads } from './admin-threads'
+import { api, isProject, type RequestItem, type Settings, type Thread } from './admin-api'
 
-type Section = 'requests' | 'pipeline' | 'contacts' | 'messages' | 'appointments' | 'stats' | 'settings'
+type Section = 'requests' | 'pipeline' | 'contacts' | 'messages' | 'threads' | 'appointments' | 'stats' | 'settings'
 
 type Props = {
   items: RequestItem[]
@@ -25,8 +26,13 @@ export function AdminDashboard({ items, settings, onSettings, onChange, onDelete
   const [now] = useState(() => Date.now())
   const [section, setSection] = useState<Section>('requests')
   const [openId, setOpenId] = useState<string | null>(null)
+  const [unread, setUnread] = useState(0)
+  const refreshUnread = useCallback(() => {
+    api<{ items: Thread[] }>('/api/admin/threads').then((r) => setUnread(r.items.reduce((total, t) => total + t.unread, 0))).catch(() => undefined)
+  }, [])
+  useEffect(() => { refreshUnread() }, [refreshUnread])
 
-  const ctx: RequestsContext = { items, settings, now, onChange, onDelete, onOpen: (id) => setOpenId(String(id)) }
+  const ctx: RequestsContext = { items, settings, now, onChange, onDelete, onOpen: (id) => setOpenId(String(id)), onClientRead: refreshUnread, onClientErased: onReload }
   const current = items.find((item) => String(item.id) === openId) ?? null
   const fresh = (project: boolean) => items.filter((item) => item.status === 'new' && !item.archived && isProject(item) === project).length
 
@@ -40,6 +46,7 @@ export function AdminDashboard({ items, settings, onSettings, onChange, onDelete
       { id: 'pipeline', label: 'Pipeline', Icon: Columns3 },
       { id: 'contacts', label: 'Contacts', Icon: Users },
       { id: 'messages', label: 'Messages', Icon: MessageSquare, badge: fresh(false) },
+      { id: 'threads', label: 'Échanges', Icon: MessagesSquare, badge: unread },
       { id: 'appointments', label: 'Rendez-vous', Icon: CalendarDays },
       { id: 'stats', label: 'Statistiques', Icon: ChartColumn },
       { id: 'settings', label: 'Paramètres', Icon: SettingsIcon },
@@ -52,7 +59,8 @@ export function AdminDashboard({ items, settings, onSettings, onChange, onDelete
       : section === 'messages' ? <RequestsList kind="message" ctx={ctx} />
       : section === 'pipeline' ? <Pipeline ctx={ctx} />
       : section === 'contacts' ? <Contacts ctx={ctx} />
-      : section === 'appointments' ? <Appointments settings={settings} onSettings={onSettings} now={now} />
+      : section === 'threads' ? <Threads items={items} onUnread={setUnread} onErased={onReload} />
+      : section === 'appointments' ? <Appointments items={items} settings={settings} onSettings={onSettings} now={now} />
       : section === 'stats' ? <StatsPage />
       : <SettingsPage settings={settings} onSettings={onSettings} onPurged={onReload} />}
   </DashboardWithCollapsibleSidebar>

@@ -6,6 +6,8 @@ const { validateProject, buildProjectSummary } = require('./project-request')
 const { buildProjectPdf } = require('./project-pdf')
 const { analyze, buildReplyTemplates, buildProposal } = require('./request-insights')
 const extras = require('./admin-extras')
+const appointments = require('./appointments')
+const clientArea = require('./client-area')
 
 dotenv.config()
 
@@ -27,7 +29,10 @@ const CONTACT_RATE_LIMIT_MAX = Number.parseInt(process.env.CONTACT_RATE_LIMIT_MA
 const app = express()
 app.disable('x-powered-by')
 app.set('trust proxy', IS_PRODUCTION ? 1 : false)
-app.use(express.json({ limit: '1mb' }))
+// Documents shared with clients arrive as base64 JSON (3 MB file, about 4 MB encoded); everything else stays small.
+const smallJson = express.json({ limit: '1mb' })
+const documentJson = express.json({ limit: '4500kb' })
+app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/admin/documents' ? documentJson : smallJson)(req, res, next))
 
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -253,6 +258,8 @@ async function initDatabase() {
   await pool.query("ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS history JSONB NOT NULL DEFAULT '[]'")
   await pool.query('ALTER TABLE contact_messages ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()')
   await extras.initExtraTables(pool)
+  await appointments.initAppointmentTables(pool)
+  await clientArea.initClientTables(pool)
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS contact_rate_limits (
@@ -391,16 +398,19 @@ function sign(value, secret) {
   return crypto.createHmac('sha256', secret).update(value).digest('base64url')
 }
 
-function createSession(email, secret, now = Date.now()) {
-  const payload = Buffer.from(JSON.stringify({ email, exp: now + SESSION_MAX_AGE_S * 1000 })).toString('base64url')
+// The scope inside the signed payload keeps the two kinds of sessions apart: a client cookie never opens the admin area.
+const CLIENT_COOKIE = 'wm_client'
+const CLIENT_MAX_AGE_S = 30 * 24 * 60 * 60
+
+function createSession(email, secret, now = Date.now(), scope = 'admin', maxAgeS = SESSION_MAX_AGE_S) {
+  const payload = Buffer.from(JSON.stringify({ email, scope, exp: now + maxAgeS * 1000 })).toString('base64url')
   return `${payload}.${sign(payload, secret)}`
 }
 
-function readSession(req, now = Date.now()) {
+function readSignedCookie(req, name, now = Date.now()) {
   const secret = sessionSecret()
-  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase()
-  const raw = /(?:^|;\s*)wm_admin=([^;]+)/.exec(req.headers.cookie ?? '')?.[1]
-  if (!secret || !adminEmail || !raw) return null
+  const raw = new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(req.headers.cookie ?? '')?.[1]
+  if (!secret || !raw) return null
   const [payload, signature] = raw.split('.')
   if (!payload || !signature) return null
   const expected = Buffer.from(sign(payload, secret))
@@ -408,14 +418,25 @@ function readSession(req, now = Date.now()) {
   if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString())
-    return data.email === adminEmail && data.exp > now ? data.email : null
+    return typeof data.email === 'string' && data.exp > now ? data : null
   } catch {
     return null
   }
 }
 
-function setSessionCookie(res, value, maxAgeS) {
-  res.setHeader('Set-Cookie', `${SESSION_COOKIE}=${value}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${maxAgeS}${IS_PRODUCTION ? '; Secure' : ''}`)
+function readSession(req, now = Date.now()) {
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase()
+  const data = readSignedCookie(req, SESSION_COOKIE, now)
+  return adminEmail && data && (data.scope ?? 'admin') === 'admin' && data.email === adminEmail ? data.email : null
+}
+
+function readClientSession(req, now = Date.now()) {
+  const data = readSignedCookie(req, CLIENT_COOKIE, now)
+  return data?.scope === 'client' ? data.email : null
+}
+
+function setSessionCookie(res, value, maxAgeS, name = SESSION_COOKIE) {
+  res.append('Set-Cookie', `${name}=${value}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${maxAgeS}${IS_PRODUCTION ? '; Secure' : ''}`)
 }
 
 async function verifyGoogleCredential(credential) {
@@ -457,6 +478,7 @@ function rejectCrossSite(req, res, next) {
 
 app.use('/api/admin', rejectCrossSite)
 app.use('/api/auth', rejectCrossSite)
+app.use('/api/client', rejectCrossSite)
 
 function requireAdmin(req, res, next) {
   res.setHeader('Cache-Control', 'no-store')
@@ -517,6 +539,64 @@ app.post('/api/auth/logout', (_req, res) => {
   res.status(204).end()
 })
 
+// Client area sign-in: any Google account with a verified email; it then only sees what is tied to that email.
+function requireClient(req, res, next) {
+  res.setHeader('Cache-Control', 'no-store')
+  const email = readClientSession(req)
+  if (!email) {
+    res.status(401).json({ message: 'Non connecte.' })
+    return
+  }
+  req.clientEmail = email
+  next()
+}
+
+app.get('/api/client/auth/config', (_req, res) => {
+  const clientId = process.env.GOOGLE_CLIENT_ID?.trim()
+  const ready = Boolean(clientId && sessionSecret())
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ clientId: ready ? clientId : null, nonce: ready ? createNonce(sessionSecret()) : null })
+})
+
+app.get('/api/client/auth/me', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store')
+  const email = readClientSession(req)
+  res.status(email ? 200 : 401).json(email ? { email } : { message: 'Non connecte.' })
+})
+
+app.post('/api/client/auth/google', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store')
+  if (!(await authLimiter(dbPool(), getClientIp(req)))) {
+    res.status(429).json({ message: 'Trop de tentatives. Reessaie plus tard.' })
+    return
+  }
+  const secret = sessionSecret()
+  if (!secret || !process.env.GOOGLE_CLIENT_ID?.trim()) {
+    res.status(503).json({ message: 'Espace client non configure.' })
+    return
+  }
+  const credential = typeof req.body?.credential === 'string' && req.body.credential.length <= 4096 ? req.body.credential : ''
+  const nonce = typeof req.body?.nonce === 'string' ? req.body.nonce : ''
+  let payload = null
+  try {
+    payload = credential && checkNonce(nonce, secret) ? await verifyGoogleCredential(credential) : null
+  } catch {
+    payload = null
+  }
+  const email = String(payload?.email ?? '').toLowerCase()
+  if (!payload || payload.nonce !== nonce || payload.email_verified !== true || !EMAIL_PATTERN.test(email)) {
+    res.status(403).json({ message: 'Connexion refusee.' })
+    return
+  }
+  setSessionCookie(res, createSession(email, secret, Date.now(), 'client', CLIENT_MAX_AGE_S), CLIENT_MAX_AGE_S, CLIENT_COOKIE)
+  res.json({ email })
+})
+
+app.post('/api/client/auth/logout', (_req, res) => {
+  setSessionCookie(res, '', 0, CLIENT_COOKIE)
+  res.status(204).end()
+})
+
 const REQUEST_COLUMNS = 'id, name, email, message, project_data, status, notes, company, phone, audience, amount, decline_reason, follow_up_at, archived, history, created_at, updated_at'
 const REQUEST_STATUSES = ['new', 'discussing', 'quoted', 'accepted', 'declined', 'inprogress', 'delivered', 'maintenance']
 
@@ -541,6 +621,26 @@ async function findRequest(id) {
     return result.rows[0] ?? null
   }
   return fallbackMessages.find((row) => String(row.id) === id) ?? null
+}
+
+async function listRequestsOf(email) {
+  if (dbPool()) {
+    const result = await pool.query(`SELECT ${REQUEST_COLUMNS} FROM contact_messages WHERE email = $1 ORDER BY created_at DESC LIMIT 100`, [email])
+    return result.rows.map(withInsights)
+  }
+  return fallbackMessages.filter((row) => row.email === email).map(withInsights)
+}
+
+async function latestRequestId(email) {
+  const rows = await listRequestsOf(email)
+  return rows.find((row) => !row.archived)?.id ?? rows[0]?.id ?? null
+}
+
+async function deleteRequestsOf(email) {
+  if (dbPool()) return (await pool.query('DELETE FROM contact_messages WHERE email = $1', [email])).rowCount
+  const before = fallbackMessages.length
+  for (let i = fallbackMessages.length - 1; i >= 0; i -= 1) if (fallbackMessages[i].email === email) fallbackMessages.splice(i, 1)
+  return before - fallbackMessages.length
 }
 
 async function saveRequest(row) {
@@ -768,6 +868,29 @@ extras.registerExtras(app, {
   getClientIp,
   listRequests: listRequestsWithInsights,
   isProduction: IS_PRODUCTION,
+})
+
+appointments.registerAppointments(app, {
+  requireAdmin,
+  requireClient,
+  getPool: dbPool,
+  getClientIp,
+  loadSettings: extras.loadSettings,
+  createSharedLimiter: extras.createSharedLimiter,
+  isBotSubmission: extras.isBotSubmission,
+  latestRequestId,
+})
+
+clientArea.registerClientArea(app, {
+  requireAdmin,
+  requireClient,
+  getPool: dbPool,
+  createSharedLimiter: extras.createSharedLimiter,
+  loadSettings: extras.loadSettings,
+  listRequestsOf,
+  deleteRequestsOf,
+  buildProjectPdf,
+  appointments,
 })
 
 app.use((req, res) => {

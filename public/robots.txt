@@ -3,5 +3,6 @@ Allow: /
 Disallow: /api/
 Disallow: /admin
 Disallow: /rendez-vous
+Disallow: /espace-client
 
 Sitemap: https://www.williammahi.dev/sitemap.xml

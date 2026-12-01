@@ -1,0 +1,117 @@
+/* Client area layout, in the site's neobrutalist look (hard black lines, offset shadows, cyan selection, blue action). */
+.cl-shell { display: grid; grid-template-columns: 17rem minmax(0, 1fr); min-height: 100vh; min-height: 100svh; background: var(--bg); color: var(--fg); font-family: var(--font); }
+
+/* ---------- side menu (desktop) ---------- */
+.cl-sidebar { position: sticky; top: 0; display: flex; flex-direction: column; gap: 18px; height: 100vh; height: 100svh; padding: 20px 16px; overflow-y: auto; background: var(--surface); border-right: 3px solid #000; box-shadow: 6px 0 0 #000; z-index: 2; }
+.cl-logo { display: inline-block; align-self: flex-start; }
+.cl-logo img { display: block; height: auto; }
+.cl-sidebar .cl-logo img { width: 104px; }
+
+.cl-user { display: flex; align-items: center; gap: 10px; padding: 10px; background: var(--tint); border: 3px solid #000; }
+.cl-avatar { display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 38px; background: var(--accent-cyan); color: #000; border: 3px solid #000; font-family: var(--font-display); font-weight: 800; }
+.cl-user-text { display: grid; min-width: 0; }
+.cl-user-text small { font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.cl-user-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .86rem; }
+
+.cl-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 14px; background: var(--accent-fill); color: var(--on-accent); border: 3px solid #000; box-shadow: 4px 4px 0 #000; font-weight: 800; text-decoration: none; transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+.cl-cta svg { width: 18px; height: 18px; }
+.cl-cta:hover { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #000; }
+
+.cl-nav { display: grid; gap: 8px; }
+.cl-nav-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 12px; background: transparent; color: var(--fg); border: 3px solid transparent; font: inherit; font-weight: 700; text-align: left; cursor: pointer; transition: background-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+.cl-nav-item:hover { background: var(--tint); border-color: #000; }
+.cl-nav-item.is-selected { background: var(--accent-cyan); color: #000; border-color: #000; box-shadow: 4px 4px 0 #000; }
+.cl-nav-icon { flex-shrink: 0; width: 20px; height: 20px; }
+.cl-nav-item > span:not(.cl-badge) { flex: 1; }
+
+.cl-badge { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; background: #ff5a5a; color: #000; border: 2px solid #000; font-size: .74rem; font-weight: 800; line-height: 1; }
+
+.cl-sidebar-foot { display: grid; gap: 4px; margin-top: auto; padding-top: 14px; border-top: 3px solid #000; }
+.cl-foot-link { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; background: none; color: var(--fg); border: 0; font: inherit; font-weight: 700; font-size: .92rem; text-align: left; text-decoration: none; cursor: pointer; }
+.cl-foot-link svg { width: 18px; height: 18px; }
+.cl-foot-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---------- content ---------- */
+.cl-content { min-width: 0; width: 100%; max-width: 1120px; padding: 28px 28px 56px; }
+
+/* ---------- phone: top bar + bottom tabs ---------- */
+.cl-topbar, .cl-tabbar { display: none; }
+.cl-icon-btn { display: grid; place-items: center; width: 44px; height: 44px; background: var(--surface); color: var(--fg); border: 3px solid #000; box-shadow: 3px 3px 0 #000; cursor: pointer; }
+.cl-icon-btn svg { width: 18px; height: 18px; }
+
+@media (max-width: 860px) {
+  .cl-shell { display: block; }
+  .cl-sidebar { display: none; }
+  .cl-topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: var(--surface); border-bottom: 3px solid #000; box-shadow: 0 4px 0 #000; }
+  .cl-topbar-actions { display: flex; align-items: center; gap: 10px; }
+  .cl-cta-compact { min-height: 44px; padding: 0 12px; font-size: .86rem; box-shadow: 3px 3px 0 #000; }
+  .cl-content { padding: 20px 14px calc(96px + env(safe-area-inset-bottom)); }
+  .cl-tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 3px solid #000; }
+  .cl-tab { display: grid; justify-items: center; gap: 2px; min-height: 56px; padding: 6px 2px; background: none; color: var(--fg); border: 3px solid transparent; font: inherit; font-size: .7rem; font-weight: 800; cursor: pointer; }
+  .cl-tab.is-selected { background: var(--accent-cyan); color: #000; border-color: #000; }
+  .cl-tab-icon { position: relative; display: grid; place-items: center; }
+  .cl-tab-icon svg { width: 22px; height: 22px; }
+  .cl-tab-icon .cl-badge { position: absolute; top: -8px; right: -14px; min-width: 18px; height: 18px; padding: 0 4px; font-size: .66rem; }
+}
+@media (max-width: 360px) { .cl-cta-compact span { display: none; } }
+
+.cl-cta:focus-visible, .cl-nav-item:focus-visible, .cl-foot-link:focus-visible, .cl-tab:focus-visible, .cl-icon-btn:focus-visible, .cl-logo:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .cl-cta, .cl-nav-item { transition: none; } }
+
+/* ---------- breathing room (client area only; the admin keeps its denser layout) ---------- */
+.cl-content .nbd-header { margin-bottom: 36px; }
+.cl-content .nbd-lead { margin-top: 12px; line-height: 1.6; }
+.cl-content .nbd-title { margin-top: 4px; }
+
+/* Cards: generous padding and one regular rhythm between title, text and actions. */
+.cl-content .nbd-card { display: flex; flex-direction: column; gap: 16px; padding: 28px 30px; }
+.cl-content .nbd-card > * { margin: 0; }
+.cl-content .nbd-card .nbd-h2 { font-size: 1.3rem; }
+.cl-content .nbd-card .nbd-lead, .cl-content .nbd-card .nbd-muted { margin: 0; }
+.cl-content .nbd-card > .nbd-btn, .cl-content .nbd-card > a.nbd-btn { align-self: flex-start; }
+.cl-content .nbd-card .nbd-actions { margin: 4px 0 0; }
+
+/* Home dashboard: equal-height cards with their button at the bottom. */
+.cl-content .nbd-grid-2 { gap: 32px; align-items: stretch; }
+.cl-content .nbd-grid-2 > .nbd-card > :last-child { margin-top: auto; }
+
+.cl-content .nbd-stack { gap: 32px; }
+.cl-content .nbd-section-gap { margin-top: 40px; }
+.cl-content .nbd-list { gap: 18px; }
+.cl-content .nbd-row { padding: 18px 22px; }
+.cl-content .nbd-empty { padding: 32px 24px; }
+
+/* Requests: title, status and steps spaced out. */
+.cl-content .cs-card-head { gap: 16px; }
+.cl-content .cs-card-head .nbd-muted { display: block; margin-top: 6px; }
+.cl-content .cs-steps { gap: 10px; margin: 0; }
+
+/* Appointments: clear separation between items, airy details and actions. */
+.cl-content .booking-appointment + .booking-appointment { margin-top: 28px; padding-top: 28px; }
+.cl-content .booking-summary { gap: 10px; margin: 0; }
+.cl-content .booking-actions { gap: 16px; margin-top: 22px; }
+.cl-content .booking-move { margin-top: 22px; }
+.cl-content .booking-move .booking-days + .booking-slots { margin-top: 18px; }
+
+/* Messages */
+.cl-content .cs-thread { gap: 24px; }
+.cl-content .cs-messages { gap: 18px; }
+.cl-content .cs-message { padding: 14px 18px; gap: 6px; }
+.cl-content .cs-compose .nbd-actions { margin: 14px 0 0; }
+
+/* Side menu */
+.cl-sidebar { gap: 22px; padding: 24px 18px; }
+.cl-nav { gap: 6px; }
+
+@media (max-width: 860px) {
+  .cl-content { padding-top: 28px; padding-inline: 18px; }
+  .cl-content .nbd-header { margin-bottom: 28px; }
+  .cl-content .nbd-card { padding: 22px 20px; gap: 14px; }
+  .cl-content .nbd-grid-2, .cl-content .nbd-stack { gap: 24px; }
+  .cl-content .booking-actions { gap: 12px; }
+  .cl-content .booking-actions > * { flex: 1 1 100%; }
+}
+.cl-content .nbd-theme { flex-shrink: 0; }
+.cl-content .cs-card-head .nbd-h3 { margin: 0; font-size: 1.3rem; }
+.cl-header-tools { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.cl-content .nbd-field input:focus, .cl-content .nbd-field textarea:focus { outline: none; background: var(--tint); box-shadow: 5px 5px 0 var(--accent-fill); }

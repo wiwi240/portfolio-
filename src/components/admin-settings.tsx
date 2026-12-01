@@ -3,7 +3,7 @@ import { Download } from 'lucide-react'
 import { Header } from './admin-requests'
 import { api, dateFr, type Settings } from './admin-api'
 
-type Health = { database: 'connected' | 'memory' | 'error'; production: boolean; email: boolean; customSender: boolean; google: boolean; requests: number; lastRequestAt: string | null; errors: { at: string; source: string; message: string }[] }
+type Health = { database: 'connected' | 'memory' | 'error'; production: boolean; email: boolean; customSender: boolean; google: boolean; clientEmail: boolean; cron: boolean; siteUrl: string; requests: number; lastRequestAt: string | null; errors: { at: string; source: string; message: string }[] }
 
 const OK = (ok: boolean, good: string, bad: string) => <span className={`nbd-pill ${ok ? 'is-ok' : 'is-bad'}`}>{ok ? good : bad}</span>
 
@@ -67,6 +67,9 @@ export function SettingsPage({ settings, onSettings, onPurged }: { settings: Set
           <li><span>Mail de notification</span>{OK(health.email, 'Configuré', 'Non configuré')}</li>
           <li><span>Expéditeur personnalisé</span>{OK(health.customSender, 'Oui', 'Expéditeur de test')}</li>
           <li><span>Connexion Google</span>{OK(health.google, 'Configurée', 'Incomplète')}</li>
+          <li><span>Emails aux clients</span>{OK(health.clientEmail, 'Activés', 'Inactifs (CONTACT_NOTIFY_FROM)')}</li>
+          <li><span>Rappels la veille</span>{OK(health.cron, 'Programmés', 'Inactifs (CRON_SECRET)')}</li>
+          <li><span>Adresse des liens</span><strong>{health.siteUrl}</strong></li>
           <li><span>Demandes enregistrées</span><strong>{health.requests}</strong></li>
           <li><span>Dernière demande</span><strong>{health.lastRequestAt ? dateFr(health.lastRequestAt) : '—'}</strong></li>
         </ul>}
